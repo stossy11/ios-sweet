@@ -198005,7 +198005,7 @@
 +}
 --- /dev/null
 +++ b/bsd/dev/kgsl/shim/xnu_host.c
-@@ -0,0 +1,569 @@
+@@ -0,0 +1,573 @@
 +/* SPDX-License-Identifier: GPL-2.0-only */
 +/* This file compiles with XNU's headers and flags, never kgsl_shim.h. */
 +#include <mach/mach_types.h>
@@ -198018,7 +198018,11 @@
 +#include <kern/thread.h>
 +#include <kern/thread_call.h>
 +#include <kern/sched_prim.h>
-+#include <kern/policy_internal.h>
++/* Not kern/policy_internal.h: it includes MIG's mach/resource_notify.h, which
++ * the osfmk component generates and the BSD component (this file) may compile
++ * before; CI run 125111282557 did. Its one declaration used here: */
++#include <kern/sched.h>
++extern kern_return_t thread_set_mode_and_absolute_pri(thread_t thread, integer_t policy, integer_t priority);
 +#include <mach/policy.h>
 +#include <machine/machine_routines.h>
 +#include <vm/pmap.h>
