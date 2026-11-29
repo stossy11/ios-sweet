@@ -2,7 +2,9 @@
 # 0 missing Linux implementations; not hardware validated.
 --- a/bsd/conf/files
 +++ b/bsd/conf/files
-@@ -1,2 +1,156 @@
+@@ -109,6 +109,160 @@
+ bsd/dev/metroid_touch.c			standard
+ bsd/dev/metroid_wifi.c			standard
  bsd/dev/metroid_usb.c			standard
 +bsd/dev/metroid_gpu.c			standard
 +bsd/dev/metroid_kgsl_host.c		standard
@@ -159,6 +161,8 @@
 +bsd/dev/kgsl_build/metroid_kgsl_150.c	standard
 +bsd/dev/kgsl_build/metroid_kgsl_151.c	standard
  bsd/dev/mem.c				standard
+ bsd/dev/munge.c 			optional config_requires_u32_munging
+ bsd/dev/unix_startup.c			standard
 --- a/iokit/Kernel/arm/hid/SweetHID.cpp
 +++ b/iokit/Kernel/arm/hid/SweetHID.cpp
 @@ -30,5 +30,6 @@
@@ -274,7 +278,9 @@
  	/* Kernel address of the pixels (mapped on first use), or 0. */
 --- a/bsd/conf/Makefile.template
 +++ b/bsd/conf/Makefile.template
-@@ -1,4 +1,315 @@
+@@ -603,6 +603,317 @@
+ endif
+ 
  do_build_all:: do_all
 +
 +
@@ -600,7 +606,7 @@
 +#include "metroid_gpu_rpmh.h"
 --- a/iokit/conf/files
 +++ b/iokit/conf/files
-@@ -1,6 +1,8 @@
+@@ -31,6 +31,8 @@
  # libIOKit
  
  iokit/Kernel/IOHibernateIO.cpp				optional hibernation
