@@ -150600,7 +150600,7 @@
 +}
 --- /dev/null
 +++ b/bsd/dev/kgsl/shim/file.c
-@@ -0,0 +1,111 @@
+@@ -0,0 +1,116 @@
 +/* SPDX-License-Identifier: GPL-2.0-only */
 +#include "include/kgsl_shim.h"
 +#include "include/kgsl_bridge.h"
@@ -150712,6 +150712,11 @@
 + size_t n=min(count,size-(size_t)*pos); if (copy_to_user(to,(const char *)from+*pos,n)) return -EFAULT;
 + *pos+=n; return n;
 +}
++
++int simple_open(struct inode *inode, struct file *file)
++{ if (inode->i_private) file->private_data = inode->i_private; return 0; }
++loff_t noop_llseek(struct file *file, loff_t offset, int whence)
++{ return file->f_pos; }
 --- /dev/null
 +++ b/bsd/dev/kgsl/shim/firmware.c
 @@ -0,0 +1,39 @@
@@ -152132,7 +152137,7 @@
 +#endif
 --- /dev/null
 +++ b/bsd/dev/kgsl/shim/include/kgsl_namespace.h
-@@ -0,0 +1,1749 @@
+@@ -0,0 +1,1763 @@
 +/* Generated: Linux symbols must not bind accidentally to XNU names. */
 +#define __clk_determine_rate metroid_linux___clk_determine_rate
 +#define __clk_get_enable_count metroid_linux___clk_get_enable_count
@@ -152676,6 +152681,8 @@
 +#define device_link_del metroid_linux_device_link_del
 +#define device_register metroid_linux_device_register
 +#define device_remove_file metroid_linux_device_remove_file
++#define device_show_int metroid_linux_device_show_int
++#define device_store_int metroid_linux_device_store_int
 +#define device_unregister metroid_linux_device_unregister
 +#define devm_add_action_or_reset metroid_linux_devm_add_action_or_reset
 +#define devm_clk_bulk_get_all metroid_linux_devm_clk_bulk_get_all
@@ -153436,6 +153443,7 @@
 +#define kgsl_shim_real_ns metroid_linux_kgsl_shim_real_ns
 +#define kgsl_shim_shrink metroid_linux_kgsl_shim_shrink
 +#define kgsl_shim_spin_lock_irqsave metroid_linux_kgsl_shim_spin_lock_irqsave
++#define kgsl_shim_sscanf metroid_linux_kgsl_shim_sscanf
 +#define kgsl_shim_unflatten metroid_linux_kgsl_shim_unflatten
 +#define kgsl_shim_user_pages metroid_linux_kgsl_shim_user_pages
 +#define kgsl_shim_virt_to_phys metroid_linux_kgsl_shim_virt_to_phys
@@ -153497,6 +153505,7 @@
 +#define kstrdup_quotable_cmdline metroid_linux_kstrdup_quotable_cmdline
 +#define kstrndup metroid_linux_kstrndup
 +#define kstrtobool metroid_linux_kstrtobool
++#define kstrtoint metroid_linux_kstrtoint
 +#define kstrtouint metroid_linux_kstrtouint
 +#define kthread_cancel_work_sync metroid_linux_kthread_cancel_work_sync
 +#define kthread_create metroid_linux_kthread_create
@@ -153550,6 +153559,7 @@
 +#define ndelay metroid_linux_ndelay
 +#define no_llseek metroid_linux_no_llseek
 +#define nonseekable_open metroid_linux_nonseekable_open
++#define noop_llseek metroid_linux_noop_llseek
 +#define nvmem_cell_get metroid_linux_nvmem_cell_get
 +#define nvmem_cell_put metroid_linux_nvmem_cell_put
 +#define nvmem_cell_read metroid_linux_nvmem_cell_read
@@ -153716,6 +153726,7 @@
 +#define qcom_scm_dcvs_update_ca_v2 metroid_linux_qcom_scm_dcvs_update_ca_v2
 +#define qcom_scm_dcvs_update_v2 metroid_linux_qcom_scm_dcvs_update_v2
 +#define qcom_scm_io_reset metroid_linux_qcom_scm_io_reset
++#define qcom_scm_kgsl_dcvs_tuning metroid_linux_qcom_scm_kgsl_dcvs_tuning
 +#define qcom_scm_kgsl_init_regs metroid_linux_qcom_scm_kgsl_init_regs
 +#define qcom_scm_kgsl_set_smmu_aperture metroid_linux_qcom_scm_kgsl_set_smmu_aperture
 +#define qcom_scm_kgsl_set_smmu_lpac_aperture metroid_linux_qcom_scm_kgsl_set_smmu_lpac_aperture
@@ -153789,7 +153800,12 @@
 +#define sched_set_fifo_low metroid_linux_sched_set_fifo_low
 +#define sched_set_normal metroid_linux_sched_set_normal
 +#define scnprintf metroid_linux_scnprintf
++#define seq_lseek metroid_linux_seq_lseek
 +#define seq_printf metroid_linux_seq_printf
++#define seq_putc metroid_linux_seq_putc
++#define seq_puts metroid_linux_seq_puts
++#define seq_read metroid_linux_seq_read
++#define seq_write metroid_linux_seq_write
 +#define set_dma_ops metroid_linux_set_dma_ops
 +#define set_user_nice metroid_linux_set_user_nice
 +#define sg_alloc_table metroid_linux_sg_alloc_table
@@ -153805,8 +153821,11 @@
 +#define shrinker_free metroid_linux_shrinker_free
 +#define shrinker_register metroid_linux_shrinker_register
 +#define signal_pending metroid_linux_signal_pending
++#define simple_open metroid_linux_simple_open
 +#define simple_qos_governor metroid_linux_simple_qos_governor
 +#define simple_read_from_buffer metroid_linux_simple_read_from_buffer
++#define single_open metroid_linux_single_open
++#define single_release metroid_linux_single_release
 +#define socinfo_get_cluster_info metroid_linux_socinfo_get_cluster_info
 +#define socinfo_get_feature_code metroid_linux_socinfo_get_feature_code
 +#define socinfo_get_id metroid_linux_socinfo_get_id
@@ -156319,7 +156338,7 @@
 +#endif
 --- /dev/null
 +++ b/bsd/dev/kgsl/shim/include/kgsl_shim/string.h
-@@ -0,0 +1,75 @@
+@@ -0,0 +1,76 @@
 +/* SPDX-License-Identifier: GPL-2.0-only */
 +/* Strings and formatting (XNU's libkern provides memory and string symbols). */
 +#ifndef KGSL_SHIM_STRING_H
@@ -156360,7 +156379,8 @@
 +int scnprintf(char *buf, size_t size, const char *fmt, ...) __printf(3, 4);
 +int vscnprintf(char *buf, size_t size, const char *fmt, va_list ap);
 +int sprintf(char *buf, const char *fmt, ...) __printf(2, 3);
-+int sscanf(const char *buf, const char *fmt, ...);
++int kgsl_shim_sscanf(const char *buf, const char *fmt, ...);
++#define sscanf kgsl_shim_sscanf
 +int kstrtoint(const char *s, unsigned int base, int *res);
 +int kstrtouint(const char *s, unsigned int base, unsigned int *res);
 +int kstrtoul(const char *s, unsigned int base, unsigned long *res);
@@ -163359,7 +163379,7 @@
 +}
 --- /dev/null
 +++ b/bsd/dev/kgsl/shim/misc.c
-@@ -0,0 +1,101 @@
+@@ -0,0 +1,137 @@
 +/* SPDX-License-Identifier: GPL-2.0-only */
 +/* seq_file printing, utsname and device links. */
 +#include "include/kgsl_shim.h"
@@ -163461,6 +163481,42 @@
 +int icc_debugfs_client_init(struct dentry *icc_dir) { return 0; }
 +int qcom_icc_debug_register(struct icc_provider *provider) { return 0; }
 +int qcom_icc_debug_unregister(struct icc_provider *provider) { return 0; }
++
++/* Bounded formatting for the vendor's diagnostic show callbacks. There is
++ * no published debugfs filesystem: opening/reading a seq endpoint is
++ * deliberately unsupported rather than pretending a read succeeded. */
++int seq_write(struct seq_file *m, const void *data, size_t len)
++{
++ if (m->count >= m->size || len >= m->size - m->count) {
++  m->count = m->size; return -1;
++ }
++ memcpy(m->buf + m->count, data, len); m->count += len; return 0;
++}
++void seq_puts(struct seq_file *m, const char *s) { (void)seq_write(m, s, strlen(s)); }
++void seq_putc(struct seq_file *m, char c)
++{ if (m->count < m->size) m->buf[m->count++] = c; }
++int single_open(struct file *f, int (*show)(struct seq_file *, void *), void *data)
++{ return -EOPNOTSUPP; }
++int single_release(struct inode *i, struct file *f) { return -EOPNOTSUPP; }
++ssize_t seq_read(struct file *f, char __user *buf, size_t count, loff_t *pos)
++{ return -EOPNOTSUPP; }
++loff_t seq_lseek(struct file *f, loff_t offset, int whence) { return -EOPNOTSUPP; }
++
++ssize_t device_show_int(struct device *d, struct device_attribute *attr, char *buf)
++{
++ struct dev_ext_attribute *a = container_of(attr, struct dev_ext_attribute, attr);
++ return scnprintf(buf, PAGE_SIZE, "%d\n", READ_ONCE(*(int *)a->var));
++}
++ssize_t device_store_int(struct device *d, struct device_attribute *attr, const char *buf, size_t count)
++{
++ struct dev_ext_attribute *a = container_of(attr, struct dev_ext_attribute, attr);
++ char text[64]; int value, ret;
++ if (!count || count >= sizeof(text) || memchr(buf, '\0', count)) return -EINVAL;
++ memcpy(text, buf, count); text[count] = '\0';
++ ret = kstrtoint(text, 0, &value);
++ if (ret) return ret;
++ WRITE_ONCE(*(int *)a->var, value); return count;
++}
 --- /dev/null
 +++ b/bsd/dev/kgsl/shim/mmap.c
 @@ -0,0 +1,409 @@
@@ -197709,7 +197765,7 @@
 +int rpmh_mode_solver_set(const struct device *dev, bool enable) { return 0; }
 --- /dev/null
 +++ b/bsd/dev/kgsl/shim/scm.c
-@@ -0,0 +1,364 @@
+@@ -0,0 +1,372 @@
 +/* SPDX-License-Identifier: GPL-2.0-only */
 +#include "include/kgsl_shim.h"
 +#include "include/kgsl_host.h"
@@ -197823,6 +197879,14 @@
 +int qcom_scm_dcvs_reset(void)
 +{
 +	return scm_call(false, SVC_DCVS, 0x07, 0, NULL, NULL);
++}
++
++/* Nothing 031e8669 drivers/firmware/qcom_scm.{c,h}: standard SIP/DCVS
++ * command 0x0e, three scalar arguments; return the transport result. */
++int qcom_scm_kgsl_dcvs_tuning(u32 mingap, u32 penalty, u32 numbusy)
++{
++	u64 args[3] = { mingap, penalty, numbusy };
++	return scm_call(false, SVC_DCVS, 0x0e, SCM_ARGS(3, 0, 0, 0, 0, 0, 0, 0), args, NULL);
 +}
 +
 +int qcom_scm_dcvs_init_v2(phys_addr_t addr, size_t size, int *version)
@@ -198166,7 +198230,7 @@
 +int socinfo_get_subpart_info(enum subset_part_type part, u32 *part_info, u32 num_parts) { return -EINVAL; }
 --- /dev/null
 +++ b/bsd/dev/kgsl/shim/string.c
-@@ -0,0 +1,113 @@
+@@ -0,0 +1,161 @@
 +/* SPDX-License-Identifier: GPL-2.0-only */
 +#include "include/kgsl_shim.h"
 +
@@ -198279,6 +198343,54 @@
 + for (; i < n && src[i]; i++) dst[i] = src[i];
 + for (; i < n; i++) dst[i] = 0;
 + return dst;
++}
++
++int kstrtoint(const char *s, unsigned int base, int *result)
++{
++ bool negative = *s == '-'; unsigned int value;
++ if (negative && (s[1] == '+' || s[1] == '-')) return -EINVAL;
++ int ret = kstrtouint(s + negative, base, &value);
++ if (ret) return ret;
++ if (value > (unsigned int)INT_MAX + negative) return -ERANGE;
++ *result = negative ? value == (unsigned int)INT_MAX + 1u ? INT_MIN : -(int)value : (int)value;
++ return 0;
++}
++
++/* The sole scanf format in the pinned vendor tree is "0x%x:0x%x" for an
++ * optional Gen8 debug attribute. Support hexadecimal conversions, literals,
++ * whitespace and %%; unsupported conversion syntax stops without writing.
++ * Keep the symbol private so native sanitizer/libc scanf users are unaffected. */
++int kgsl_shim_sscanf(const char *text, const char *format, ...)
++{
++ int assigned = 0;
++ va_list ap; va_start(ap, format);
++ while (*format) {
++  if (isspace(*format)) {
++   while (isspace(*format)) format++;
++   while (isspace(*text)) text++;
++   continue;
++  }
++  if (*format != '%') { if (*format++ != *text++) break; continue; }
++  format++;
++  if (*format == '%') { if (*text != '%') break; text++; format++; continue; }
++  if (*format != 'x' && *format != 'X') break;
++  format++;
++  while (isspace(*text)) text++;
++  bool negative = *text == '-';
++  if (*text == '-' || *text == '+') text++;
++  if (text[0] == '0' && (text[1] == 'x' || text[1] == 'X') && isxdigit(text[2])) text += 2;
++  unsigned int value = 0; const char *start = text;
++  while (isxdigit(*text)) {
++   unsigned int digit = isdigit(*text) ? *text - '0' : tolower(*text) - 'a' + 10;
++   if (value > (UINT_MAX - digit) / 16u) goto out;
++   value = value * 16u + digit; text++;
++  }
++  if (text == start) break;
++  *va_arg(ap, unsigned int *) = negative ? 0u - value : value;
++  assigned++;
++ }
++out:
++ va_end(ap); return assigned;
 +}
 --- /dev/null
 +++ b/bsd/dev/kgsl/shim/sync.c
