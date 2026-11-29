@@ -157494,7 +157494,7 @@
 +/* Linux header name for KGSL; the definitions are in kgsl_shim.h. */
 --- /dev/null
 +++ b/bsd/dev/kgsl/shim/init.c
-@@ -0,0 +1,304 @@
+@@ -0,0 +1,311 @@
 +/* SPDX-License-Identifier: GPL-2.0-only */
 +/*
 + * KGSL bring-up: what Linux's boot does for the GPU, in order.
@@ -157599,25 +157599,27 @@
 + * KGSL page pools: a pool's order is get_order(page size). The phone's DT is
 + * written for 4K pages; with XNU's 16K pages its 4K and 8K pools would both
 + * be order 0. Pools smaller than PAGE_SIZE are merged into one PAGE_SIZE
-+ * pool reserving the same bytes, as a 16K-page board's DT would describe.
++ * pool, as a 16K-page board's DT would describe.
++ *
++ * No pool reserves pages at probe. kgsl_pool_reserve_pages() would make up to
++ * 4096 alloc_pages() calls per pool on the bring-up thread while XNU is still
++ * booting; each multi-page one is a global physically contiguous scan. Pools
++ * still fill from freed pages up to qcom,mempool-max-pages.
 + */
 +static void fixup_mempools(void)
 +{
 +	struct device_node *pools = of_find_compatible_node(NULL, NULL, "qcom,gpu-mempools");
 +	struct device_node *n, **link, *first = NULL;
-+	u64 bytes = 0;
 +
 +	if (!pools)
 +		return;
 +	for (link = &pools->child; (n = *link);) {
-+		u32 sz, reserved = 0;
++		u32 sz;
 +
 +		if (of_property_read_u32(n, "qcom,mempool-page-size", &sz) || sz >= PAGE_SIZE) {
 +			link = &n->sibling;
 +			continue;
 +		}
-+		of_property_read_u32(n, "qcom,mempool-reserved", &reserved);
-+		bytes += (u64)sz * reserved;
 +		if (!first) {
 +			first = n;
 +			link = &n->sibling;
@@ -157626,10 +157628,15 @@
 +		}
 +	}
 +	if (first) {
-+		__be32 sz = cpu_to_be32(PAGE_SIZE), res = cpu_to_be32((u32)(bytes / PAGE_SIZE));
++		__be32 sz = cpu_to_be32(PAGE_SIZE);
 +
 +		kgsl_shim_of_set_property(first, "qcom,mempool-page-size", &sz, 4);
-+		kgsl_shim_of_set_property(first, "qcom,mempool-reserved", &res, 4);
++	}
++	for (n = pools->child; n; n = n->sibling) {
++		__be32 none = 0;
++
++		if (of_find_property(n, "qcom,mempool-reserved", NULL))
++			kgsl_shim_of_set_property(n, "qcom,mempool-reserved", &none, 4);
 +	}
 +	of_node_put(pools);
 +}
@@ -199212,7 +199219,7 @@
 +}
 --- /dev/null
 +++ b/bsd/dev/kgsl/shim/xnu_host.c
-@@ -0,0 +1,560 @@
+@@ -0,0 +1,569 @@
 +/* SPDX-License-Identifier: GPL-2.0-only */
 +/* This file compiles with XNU's headers and flags, never kgsl_shim.h. */
 +#include <mach/mach_types.h>
@@ -199430,7 +199437,11 @@
 + if (!size || size > (1UL << 30) || must_defer()) return NULL;
 + if (alignment < PAGE_SIZE) alignment = PAGE_SIZE;
 + if (alignment & (alignment - 1)) return NULL;
-+ if (kmem_alloc_contig(kernel_map, &va, round_page(size), alignment - 1, 0,
++ /* One page is contiguous by itself: skip the global contiguous scan. */
++ if (round_page(size) == PAGE_SIZE && alignment == PAGE_SIZE) {
++  if (kernel_memory_allocate(kernel_map, &va, PAGE_SIZE, 0, KMA_ZERO,
++      VM_KERN_MEMORY_IOKIT) != KERN_SUCCESS) return NULL;
++ } else if (kmem_alloc_contig(kernel_map, &va, round_page(size), alignment - 1, 0,
 +     (ppnum_t)(atop(alignment) - 1), KMA_ZERO, VM_KERN_MEMORY_IOKIT) != KERN_SUCCESS) return NULL;
 + ppnum_t pn = pmap_find_phys(kernel_pmap, (addr64_t)va);
 + if (!pn) { contig_free((void *)va, size); return NULL; }
@@ -199467,7 +199478,12 @@
 + while ((m=*link) && m->address!=address) link=&m->next;
 + if (m) *link=m->next;
 + lck_mtx_unlock(&kgsl_io_lock);
-+ if (m) { ml_io_unmap((vm_offset_t)m->address,m->size); kgsl_host_free(m); }
++ /* ml_io_map returns the PA's page offset added to a page-aligned
++  * mapping; ml_io_unmap hands its arguments to kmem_free unchanged. */
++ if (m) {
++  vm_offset_t va=(vm_offset_t)m->address, base=trunc_page(va);
++  ml_io_unmap(base,round_page(m->size+(va-base))); kgsl_host_free(m);
++ }
 +}
 +int kgsl_host_copyin(unsigned long long user,void *kernel,unsigned long size)
 +{ return copyin(user,kernel,size); }
