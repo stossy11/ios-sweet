@@ -199212,7 +199212,7 @@
 +}
 --- /dev/null
 +++ b/bsd/dev/kgsl/shim/xnu_host.c
-@@ -0,0 +1,540 @@
+@@ -0,0 +1,560 @@
 +/* SPDX-License-Identifier: GPL-2.0-only */
 +/* This file compiles with XNU's headers and flags, never kgsl_shim.h. */
 +#include <mach/mach_types.h>
@@ -199228,11 +199228,12 @@
 +#include <kern/policy_internal.h>
 +#include <mach/policy.h>
 +#include <machine/machine_routines.h>
++#include <vm/pmap.h>
++#include <vm/vm_kern.h>
 +/* Avoid IOLib's MIG server umbrella in a Mach-private translation unit. */
 +extern void *IOMalloc_external(vm_size_t size);
 +extern void *IOMallocZero_external(vm_size_t size);
 +extern void IOFree(void *address, vm_size_t size);
-+extern void IOFreeContiguous(void *, vm_size_t);
 +extern void *IOMallocAligned_external(vm_size_t size, vm_offset_t alignment);
 +extern void IOFreeAligned(void *address, vm_size_t size);
 +extern int get_preemption_level(void);
@@ -199242,13 +199243,15 @@
 +/* In a kgsl_host_alloc header: the block came from IOMallocAligned. */
 +#define ALIGNED_BLOCK (1ULL << 62)
 +#define BLOCK_FLAGS (CONTIGUOUS_FREE | ALIGNED_BLOCK)
++static void contig_free(void *address, vm_size_t size)
++{ kmem_free(kernel_map, (vm_offset_t)address, round_page(size)); }
 +static void drain_free(thread_call_param_t p0, thread_call_param_t p1)
 +{
 + uint64_t *p;
 + while ((p = __atomic_exchange_n(&deferred_free, NULL, __ATOMIC_ACQUIRE))) {
 +  while (p) {
 +   uint64_t *next = (void *)p[1]; uint64_t size=p[0];
-+   if (size & CONTIGUOUS_FREE) IOFreeContiguous(p, size & ~CONTIGUOUS_FREE);
++   if (size & CONTIGUOUS_FREE) contig_free(p, size & ~CONTIGUOUS_FREE);
 +   else if (size & ALIGNED_BLOCK) IOFreeAligned(p, (size & ~BLOCK_FLAGS) + 16);
 +   else IOFree(p, size + 16);
 +   p=next;
@@ -199414,13 +199417,30 @@
 + return *data != NULL;
 +}
 +
-+extern void *IOMallocContiguous(vm_size_t, vm_size_t, uint64_t *);
-+extern void IOFreeContiguous(void *, vm_size_t);
++/*
++ * IOMallocContiguous with a physical-address out-parameter limits the block
++ * to the low 4 GiB (physicalMask 0xFFFFFFFF). Metroid's XNU RAM starts at
++ * 0x100000000, so it can never succeed and vm_page_find_contiguous fails on
++ * every call. Ask the VM directly with no page-number ceiling instead, as
++ * the UFS, touch and USB drivers do.
++ */
 +void *kgsl_host_pages_alloc(unsigned long size, unsigned long alignment, unsigned long long *pa)
-+{ uint64_t physical = 0; void *v = IOMallocContiguous(size, alignment, &physical); *pa = physical; return v; }
++{
++ vm_offset_t va = 0;
++ if (!size || size > (1UL << 30) || must_defer()) return NULL;
++ if (alignment < PAGE_SIZE) alignment = PAGE_SIZE;
++ if (alignment & (alignment - 1)) return NULL;
++ if (kmem_alloc_contig(kernel_map, &va, round_page(size), alignment - 1, 0,
++     (ppnum_t)(atop(alignment) - 1), KMA_ZERO, VM_KERN_MEMORY_IOKIT) != KERN_SUCCESS) return NULL;
++ ppnum_t pn = pmap_find_phys(kernel_pmap, (addr64_t)va);
++ if (!pn) { contig_free((void *)va, size); return NULL; }
++ *pa = ptoa_64(pn);
++ return (void *)va;
++}
 +void kgsl_host_pages_free(void *address, unsigned long size) {
++ if (!address) return;
 + if (must_defer()) { uint64_t *p=address; p[0]=size|CONTIGUOUS_FREE; enqueue_free(p); }
-+ else IOFreeContiguous(address,size);
++ else contig_free(address,size);
 +}
 +unsigned long long kgsl_host_virt_to_phys(const void *address) { return ml_vtophys((vm_offset_t)address); }
 +void *kgsl_host_phys_to_virt(unsigned long long pa) { return (void *)ml_static_ptovirt(pa); }
