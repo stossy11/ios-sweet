@@ -278,7 +278,7 @@
  	/* Kernel address of the pixels (mapped on first use), or 0. */
 --- a/bsd/conf/Makefile.template
 +++ b/bsd/conf/Makefile.template
-@@ -603,6 +603,317 @@
+@@ -603,6 +603,318 @@
  endif
  
  do_build_all:: do_all
@@ -591,7 +591,8 @@
 +metroid_kgsl_151.o_CFLAGS_RM = $(CFLAGS) $(CWARNFLAGS)
 +metroid_kgsl_151.o_CFLAGS_ADD = -include $(SRCROOT)/bsd/dev/kgsl/shim/include/kgsl_namespace.h -target arm64-apple-ios16.0 -std=gnu11 -ffreestanding -nostdinc -fno-builtin -fno-common -fno-strict-aliasing -fwrapv -fno-delete-null-pointer-checks -mgeneral-regs-only -mkernel -D__KERNEL__ -DMODULE -DKBUILD_MODNAME="msm_kgsl" -DKBUILD_BASENAME="kgsl" -I$(SRCROOT)/bsd/dev/kgsl/graphics-kernel/include -I$(SRCROOT)/bsd/dev/kgsl/graphics-kernel/include/linux -I$(SRCROOT)/bsd/dev/kgsl/graphics-kernel -I$(SRCROOT)/bsd/dev/kgsl/shim/linux/include -I$(SRCROOT)/bsd/dev/kgsl/shim/qcom/include -I$(SRCROOT)/bsd/dev/kgsl/shim/include -include $(SRCROOT)/bsd/dev/kgsl/shim/include/kgsl_shim.h -Wno-gnu-variable-sized-type-not-at-end -Wno-unused-value -Wno-pointer-sign -Wno-unknown-attributes -Wno-gnu-folding-constant -Wno-initializer-overrides -Wno-incompatible-pointer-types-discards-qualifiers -Wno-tautological-constant-out-of-range-compare -Wno-format -Wno-unused-function -Wno-macro-redefined -Wno-missing-declarations -Werror=implicit-function-declaration -Werror=int-conversion -Werror=incompatible-pointer-types
 +metroid_gpu.o_INCFLAGS = -I$(SRCROOT)/bsd/dev/kgsl/shim/include
-+metroid_kgsl_host.o_INCFLAGS = -I$(SRCROOT)/bsd/dev/kgsl/shim/include
++metroid_kgsl_host.o_CFLAGS_ADD = -DMACH_KERNEL_PRIVATE -UBSD_BUILD -I$(SRCROOT)/osfmk -I$(OBJPATH)/osfmk/$(CURRENT_KERNEL_CONFIG)
++metroid_kgsl_host.o_INCFLAGS = -I$(SRCROOT)/bsd/dev/kgsl/shim/include -I$(SRCROOT)/osfmk/libsa
 +endif
  
  %RULES
