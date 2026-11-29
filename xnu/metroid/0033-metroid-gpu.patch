@@ -618,7 +618,7 @@
  iokit/Kernel/IOLib.cpp					optional iokitcpp
 --- /dev/null
 +++ b/bsd/dev/metroid_gpu.c
-@@ -0,0 +1,289 @@
+@@ -0,0 +1,298 @@
 +/* SPDX-License-Identifier: GPL-2.0-only */
 +/* BSD transport for KGSL. The cloned vnode owns one Linux file reference. */
 +#if defined(ARM64_BOARD_CONFIG_SWEET)
@@ -705,6 +705,7 @@
 + if (device_major<0) return -19;
 + linux_minor=minor_id;
 + devnode=devfs_make_node_clone(makedev(device_major,0),DEVFS_CHAR,0,0,(int)mode,clone,"kgsl-3d0");
++ if (!devnode) printf("METROID KGSL: devfs node for kgsl-3d0 not created\n");
 + return devnode ? 0 : -12;
 +}
 +void kgsl_host_remove_device(unsigned int minor_id)
@@ -890,8 +891,16 @@
 + * metroidgpu=1 (or any nonzero value) starts it; absent or 0 leaves the GPU
 + * untouched. */
 +extern void *kgsl_host_start(void (*fn)(void *),void *data);
++extern struct vnode *rootvnode;
++extern void IOSleep(unsigned int milliseconds);
 +static void kgsl_bringup(void *unused)
 +{
++ /* metroid_gpu_init runs from SweetHID's IOKit start, before bsd_init.
++  * adreno_bind publishes /dev/kgsl-3d0, and devfs_make_node refuses nodes
++  * until vfsinit; the root vnode is set after both. */
++ unsigned int waited=0;
++ while (!__atomic_load_n(&rootvnode,__ATOMIC_ACQUIRE) && waited<120000) { IOSleep(50); waited+=50; }
++ printf("METROID KGSL: bring-up starting after %u ms wait for root\n",waited);
 + int ret=kgsl_bridge_start();
 + printf("METROID KGSL: bring-up %s (%d)\n",ret ? "failed" : "complete",ret);
 + if (!ret) metroid_hakios_start(linux_minor);
@@ -149901,14 +149910,14 @@
 +}
 --- /dev/null
 +++ b/bsd/dev/kgsl/shim/device.c
-@@ -0,0 +1,264 @@
+@@ -0,0 +1,267 @@
 +/* SPDX-License-Identifier: GPL-2.0-only */
 +/* Boot/unbind operations run on the serialized platform bring-up thread. */
 +#include "include/kgsl_shim.h"
 +
 +struct bus_type platform_bus_type = { "platform" };
 +struct managed { struct list_head link; void (*release)(void *); void *data; };
-+struct bound_device { struct list_head link; struct platform_device *pdev; };
++struct bound_device { struct list_head link; struct platform_device *pdev; int err; };
 +struct registered_driver { struct list_head link; struct platform_driver *driver; };
 +static LIST_HEAD(devices);
 +static LIST_HEAD(drivers);
@@ -150127,18 +150136,21 @@
 +   struct registered_driver *drv;
 +   list_for_each_entry(drv,&drivers,link) {
 +    if (!of_match_device(drv->driver->driver.of_match_table,&b->pdev->dev)) continue;
-+    if (!probe(b->pdev,drv->driver) && b->pdev->dev.driver) { progress=true; break; }
++    int err=probe(b->pdev,drv->driver);
++    if (err) b->err=err;
++    if (!err && b->pdev->dev.driver) { progress=true; break; }
 +   }
 +   if (!b->pdev->dev.driver) unbound++;
 +  }
 + }
 + return unbound;
 +}
-+/* The first registered device for a node still without a driver, or NULL. */
-+struct device_node *kgsl_shim_first_unbound(void)
++/* The first registered device for a node still without a driver, or NULL,
++ * and the error its last failed probe returned (0 if no driver matched). */
++struct device_node *kgsl_shim_first_unbound(int *err)
 +{
 + struct bound_device *b;
-+ list_for_each_entry(b,&devices,link) if (!b->pdev->dev.driver) return b->pdev->dev.of_node;
++ list_for_each_entry(b,&devices,link) if (!b->pdev->dev.driver) { *err=b->err; return b->pdev->dev.of_node; }
 + return NULL;
 +}
 +void of_platform_depopulate(struct device *parent)
@@ -157494,7 +157506,7 @@
 +/* Linux header name for KGSL; the definitions are in kgsl_shim.h. */
 --- /dev/null
 +++ b/bsd/dev/kgsl/shim/init.c
-@@ -0,0 +1,311 @@
+@@ -0,0 +1,312 @@
 +/* SPDX-License-Identifier: GPL-2.0-only */
 +/*
 + * KGSL bring-up: what Linux's boot does for the GPU, in order.
@@ -157525,7 +157537,7 @@
 +int kgsl_shim_of_add_property(struct device_node *n, const char *name, const void *value, int length);
 +struct platform_device *kgsl_shim_of_device_create(struct device_node *n, struct device *parent);
 +int kgsl_shim_probe_deferred(void);
-+struct device_node *kgsl_shim_first_unbound(void);
++struct device_node *kgsl_shim_first_unbound(int *err);
 +
 +int kgsl_shim_init_qnoc_driver_init(void);
 +int kgsl_shim_init_cmd_db_device_init(void);
@@ -157759,7 +157771,7 @@
 +	const void *fdt = NULL;
 +	unsigned long fdt_size = 0;
 +	struct device_node *stuck;
-+	int ret, unbound;
++	int ret, unbound, stuck_err = 0;
 +
 +	ret = kgsl_shim_work_init();
 +	if (!ret)
@@ -157798,9 +157810,10 @@
 +		return ret;
 +	}
 +	unbound = kgsl_shim_probe_deferred();
-+	stuck = kgsl_shim_first_unbound();
++	stuck = kgsl_shim_first_unbound(&stuck_err);
 +	if (unbound) {
-+		set_status("KGSL: %d device(s) unbound, first %s", unbound, stuck ? stuck->full_name : "?");
++		set_status("KGSL: %d device(s) unbound, first %s (probe %d)", unbound,
++			   stuck ? stuck->full_name : "?", stuck_err);
 +		return -EPROBE_DEFER;
 +	}
 +	set_status("KGSL: probed; /dev/kgsl-3d0 published");
